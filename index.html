@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>Dodge Game</title>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<style>
+body {
+  background: linear-gradient(135deg, #1d2671, #c33764);
+  color: white;
+  font-family: Arial, sans-serif;
+  text-align: center;
+}
+canvas {
+  background: #111;
+  display: block;
+  margin: 20px auto;
+  border-radius: 10px;
+}
+input, button {
+  padding: 10px;
+  font-size: 16px;
+}
+#leaderboard {
+  width: 300px;
+  margin: auto;
+  background: rgba(0,0,0,0.4);
+  padding: 10px;
+  border-radius: 10px;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🚀 Dodge Game</h1>
+
+<div id="login">
+  <input id="username" placeholder="이름 입력">
+  <button onclick="startGame()">게임 시작</button>
+</div>
+
+<canvas id="game" width="400" height="500"></canvas>
+
+<h2>🏆 Top 10 Ranking</h2>
+<div id="leaderboard"></div>
+
+<script>
+/* 🔥 Firebase 설정 */
+const firebaseConfig = {
+  apiKey: "AIzaSyAExSqNBDfP3KTvh3sHFwgMolJ_EH9gazs",
+  authDomain: "my-dodge-game.firebaseapp.com",
+  databaseURL: "https://my-dodge-game-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "my-dodge-game",
+  storageBucket: "my-dodge-game.appspot.com",
+  messagingSenderId: "1005019404932",
+  appId: "1:1005019404932:web:9ca79dfe777b7de52340d1"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* ===== 게임 변수 ===== */
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+let player = { x: 180, y: 450, w: 40, h: 40 };
+let obstacles = [];
+let score = 0;
+let gameOver = false;
+let username = "";
+let left = false, right = false;
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") left = true;
+  if (e.key === "ArrowRight") right = true;
+});
+document.addEventListener("keyup", e => {
+  if (e.key === "ArrowLeft") left = false;
+  if (e.key === "ArrowRight") right = false;
+});
+
+function startGame() {
+  username = document.getElementById("username").value;
+  if (!username) return alert("이름을 입력하세요!");
+  document.getElementById("login").style.display = "none";
+  loadRanking();
+  loop();
+}
+
+function spawnObstacle() {
+  obstacles.push({
+    x: Math.random() * 360,
+    y: -40,
+    w: 40,
+    h: 40,
+    speed: 3 + score / 200
+  });
+}
+
+function collision(a, b) {
+  return (
+    a.x < b.x + b.w &&
+    a.x + a.w > b.x &&
+    a.y < b.y + b.h &&
+    a.y + a.h > b.y
+  );
+}
+
+function saveScore() {
+  db.ref("scores").push({
+    name: username,
+    score: score,
+    time: Date.now()
+  });
+}
+
+function loadRanking() {
+  db.ref("scores")
+    .orderByChild("score")
+    .limitToLast(10)
+    .on("value", snap => {
+      let html = "";
+      const arr = [];
+      snap.forEach(s => arr.push(s.val()));
+      arr.reverse().forEach((d, i) => {
+        html += `<p>${i + 1}. ${d.name} - ${d.score}</p>`;
+      });
+      document.getElementById("leaderboard").innerHTML = html;
+    });
+}
+
+function loop() {
+  if (gameOver) return;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // Player
+  if (left && player.x > 0) player.x -= 6;
+  if (right && player.x < canvas.width - player.w) player.x += 6;
+  ctx.fillStyle = "#00ffcc";
+  ctx.fillRect(player.x, player.y, player.w, player.h);
+
+  // Obstacles
+  obstacles.forEach(o => {
+    o.y += o.speed;
+    ctx.fillStyle = "#ff4444";
+    ctx.fillRect(o.x, o.y, o.w, o.h);
+
+    if (collision(player, o)) {
+      gameOver = true;
+      saveScore();
+      alert("💀 Game Over");
+      location.reload();
+    }
+  });
+
+  obstacles = obstacles.filter(o => o.y < canvas.height);
+
+  if (Math.random() < 0.03) spawnObstacle();
+
+  score++;
+  ctx.fillStyle = "white";
+  ctx.fillText("Score: " + score, 10, 20);
+
+  requestAnimationFrame(loop);
+}
+</script>
+
+</body>
+</html>
